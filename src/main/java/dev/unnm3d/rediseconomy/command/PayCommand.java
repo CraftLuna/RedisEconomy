@@ -78,6 +78,10 @@ public class PayCommand implements CommandExecutor, TabCompleter {
             plugin.langs().send(sender, plugin.langs().tooSmallAmount);
             return;
         }
+        if (!currency.isPayEnabled()) {
+            plugin.langs().send(sender, plugin.langs().payDisabled);
+            return;
+        }
         if (target.equalsIgnoreCase(sender.getName())) {
             plugin.langs().send(sender, plugin.langs().paySelf);
             return;

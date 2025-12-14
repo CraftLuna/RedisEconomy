@@ -17,6 +17,7 @@ softdepend:
   - ArcaneEconomy
   - EasyConomy
   - Towny
+  - ShopGUIPlus
 folia-supported: true
 commands:
   pay:

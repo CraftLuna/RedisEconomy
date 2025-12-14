@@ -114,7 +114,7 @@ public class CurrenciesManager extends RedisEconomyAPI implements Listener {
                             0.0, Double.POSITIVE_INFINITY,
                             0.0, true,
                             -1, true,
-                            false, 2)));
+                            false, true, 2)));
         }
     }
 

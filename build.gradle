@@ -36,6 +36,7 @@ dependencies {
     compileOnly 'net.essentialsx:EssentialsX:2.21.0'
     compileOnly 'com.github.Zrips:CMI-API:9.7.14.3'
     compileOnly(files('libs/XConomy-Bukkit-2.26.3.jar'))
+    compileOnly files('libs/ShopGUIPlus-1.111.0.jar')
 
     annotationProcessor 'org.projectlombok:lombok:1.18.34'
 }
