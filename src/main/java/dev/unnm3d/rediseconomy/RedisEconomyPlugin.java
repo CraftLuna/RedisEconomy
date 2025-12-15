@@ -14,6 +14,7 @@ import dev.unnm3d.rediseconomy.config.ConfigManager;
 import dev.unnm3d.rediseconomy.config.Langs;
 import dev.unnm3d.rediseconomy.config.Settings;
 import dev.unnm3d.rediseconomy.currency.CurrenciesManager;
+import dev.unnm3d.rediseconomy.hook.HookManager;
 import dev.unnm3d.rediseconomy.hook.impl.PlaceholderAPIHook;
 import dev.unnm3d.rediseconomy.migrators.*;
 import dev.unnm3d.rediseconomy.redis.RedisKeys;
@@ -52,6 +53,8 @@ public final class RedisEconomyPlugin extends JavaPlugin {
     private ConfigManager configManager;
     @Getter
     private CurrenciesManager currenciesManager;
+    @Getter
+    private HookManager hookManager;
     private RedisManager redisManager;
     @Nullable
     @Getter
@@ -156,15 +159,16 @@ public final class RedisEconomyPlugin extends JavaPlugin {
         MainCommand mainCommand = new MainCommand(this, new AdventureWebuiEditorAPI(settings().webEditorUrl));
         loadCommand("rediseconomy", mainCommand, mainCommand);
 
-        if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
-            new PlaceholderAPIHook(this).register();
-        }
+        this.hookManager = new HookManager(this);
+        this.hookManager.enable();
 
         new Metrics(this, 16802);
     }
 
     @Override
     public void onDisable() {
+        if (hookManager != null)
+            hookManager.disable();
         if (playerListManager != null)
             playerListManager.stop();
         if (redisManager != null)
