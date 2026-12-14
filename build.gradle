@@ -15,40 +15,43 @@ repositories {
         url 'https://repo.papermc.io/repository/maven-public/'
     }
     maven {
-        url 'https://repo.extendedclip.com/content/repositories/placeholderapi/'
+        url 'https://repo.extendedclip.com/releases/'
     }
     maven {
         url 'https://repo.essentialsx.net/releases/'
     }
 }
 
+def shopGuiPlusJar = file('libs/ShopGUIPlus-1.114.0.jar')
+
 dependencies {
     // Oldest supported server API: keeps the compiled references loadable on 1.20.x and newer (26.x)
     compileOnly 'io.papermc.paper:paper-api:1.20.1-R0.1-SNAPSHOT'
-    compileOnly 'org.projectlombok:lombok:1.18.42'
+    compileOnly 'org.projectlombok:lombok:1.18.48'
     // Adventure version bundled with Paper 1.20.1; newer servers (26.x, adventure 5.x) keep these APIs
     compileOnly 'net.kyori:adventure-text-minimessage:4.14.0'
-    implementation 'io.lettuce:lettuce-core:7.6.0.RELEASE'
-    implementation 'de.exlll:configlib-yaml:4.8.0'
-    implementation 'com.github.Anon8281:UniversalScheduler:0.1.6'
+    implementation 'io.lettuce:lettuce-core:7.9.0.RELEASE'
+    implementation 'de.exlll:configlib-yaml:4.8.1'
+    implementation 'com.github.Anon8281:UniversalScheduler:0.1.7'
 
     compileOnly 'com.github.MilkBowl:VaultAPI:1.7.1'
-    compileOnly 'me.clip:placeholderapi:2.11.6'
+    compileOnly 'me.clip:placeholderapi:2.12.3'
     compileOnly('net.essentialsx:EssentialsX:2.21.2') {
         exclude group: 'org.spigotmc', module: 'spigot-api'
     }
     compileOnly 'com.github.Zrips:CMI-API:9.8.6.4'
     compileOnly(files('libs/XConomy-Bukkit-2.26.3.jar'))
-    compileOnly files('libs/ShopGUIPlus-1.111.0.jar')
+    // ShopGUIPlus is a premium plugin: the jar is not committed, drop it into libs/ before building
+    compileOnly files(shopGuiPlusJar)
 
-    annotationProcessor 'org.projectlombok:lombok:1.18.42'
+    annotationProcessor 'org.projectlombok:lombok:1.18.48'
 
     testImplementation 'io.papermc.paper:paper-api:1.20.1-R0.1-SNAPSHOT'
     testImplementation 'com.github.MilkBowl:VaultAPI:1.7.1'
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
-    testImplementation 'org.assertj:assertj-core:3.25.3'
-    testImplementation 'org.mockito:mockito-core:5.11.0'
-    testImplementation 'org.mockito:mockito-junit-jupiter:5.11.0'
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
+    testImplementation 'org.assertj:assertj-core:3.27.7'
+    testImplementation 'org.mockito:mockito-core:5.25.0'
+    testImplementation 'org.mockito:mockito-junit-jupiter:5.25.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
@@ -76,10 +79,49 @@ shadowJar {
     relocate 'io.lettuce', 'dev.unnm3d.shaded.lettuce'
     relocate 'io.netty', 'dev.unnm3d.shaded.lettucedep.netty'
     relocate 'org.reactivestreams', 'dev.unnm3d.shaded.lettucedep.reactivestreams'
+    relocate 'org.jspecify', 'dev.unnm3d.shaded.lettucedep.jspecify'
     relocate 'com.github.Anon8281.universalScheduler', 'dev.unnm3d.shaded.universalScheduler'
     minimize()
     exclude 'org/slf4j/**'
 }
+
+compileJava {
+    doFirst {
+        if (!shopGuiPlusJar.exists()) {
+            throw new GradleException("Missing ${shopGuiPlusJar.name}: copy the ShopGUIPlus plugin jar into libs/ " +
+                    "(the public shopgui-api artifact does not contain the multi-currency economy API yet)")
+        }
+    }
+}
+
+// Lettuce ships netty. The server has its own netty too, and netty keeps process-wide registries keyed by name
+// (AttributeKey / ChannelOption constant pools). If any netty class or constant leaves this jar unrelocated it ends up
+// in the server's registries and clashes with every other plugin that brings lettuce, e.g.
+// "IllegalArgumentException: 'io.netty.resolver.dns.pipeline' is already in use".
+// Fail the build instead of shipping such a jar.
+tasks.register('verifyShadedNetty') {
+    def shadedJar = shadowJar.archiveFile
+    inputs.file(shadedJar)
+    doLast {
+        def problems = []
+        new java.util.zip.ZipFile(shadedJar.get().asFile).withCloseable { zip ->
+            zip.entries().each { entry ->
+                def path = entry.name.replaceFirst('^META-INF/versions/\\d+/', '')
+                if (path.startsWith('io/netty/') || path.startsWith('io/lettuce/') || path.startsWith('reactor/')) {
+                    problems << "unrelocated class: ${entry.name}"
+                } else if (entry.name.endsWith('/resolver/dns/DnsNameResolver.class')
+                        && new String(zip.getInputStream(entry).bytes, 'ISO-8859-1').contains('io.netty.resolver.dns.pipeline')) {
+                    problems << "unrelocated netty constant in ${entry.name}"
+                }
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw new GradleException("Shaded jar leaks lettuce/netty into the server classpath:\n  " +
+                    problems.take(20).join('\n  '))
+        }
+    }
+}
+shadowJar.finalizedBy(verifyShadedNetty)
 
 // Java 21 bytecode: minimum for MC 1.20.x servers on Java 21, forward-compatible with the Java 25 runtime of MC 26.x
 def targetJavaVersion = 21
