@@ -30,6 +30,7 @@ import static dev.unnm3d.rediseconomy.redis.RedisKeys.*;
 
 
 public class CurrenciesManager extends RedisEconomyAPI implements Listener {
+    @Getter
     private final RedisEconomyPlugin plugin;
     @Getter
     private final CompletableFuture<Void> completeMigration;
@@ -100,11 +101,12 @@ public class CurrenciesManager extends RedisEconomyAPI implements Listener {
                     }));
         }
         //Remove currencies that are not in the config anymore
-        currencies.forEach((name, currency) -> {
-            if (configManager.getSettings().currencies.stream().noneMatch(cs -> cs.getCurrencyName().equals(name))) {
-                currencies.remove(name);
-                currency.terminateExecutors();
+        currencies.entrySet().removeIf(entry->{
+            if (configManager.getSettings().currencies.stream().noneMatch(cs -> cs.getCurrencyName().equals(entry.getKey()))) {
+                entry.getValue().terminateExecutors();
+                return true;
             }
+            return false;
         });
         if (currencies.get(configManager.getSettings().defaultCurrencyName) == null) {
             currencies.put(configManager.getSettings().defaultCurrencyName, new Currency(this,
@@ -253,7 +255,7 @@ public class CurrenciesManager extends RedisEconomyAPI implements Listener {
     }
 
     @EventHandler
-    private void onJoin(PlayerJoinEvent e) {
+    public void onJoin(PlayerJoinEvent e) {
         getCurrencies().forEach(currency ->
                 currency.getAccountRedis(e.getPlayer().getUniqueId())
                         .thenAccept(balance -> {
@@ -497,8 +499,9 @@ public class CurrenciesManager extends RedisEconomyAPI implements Listener {
     public void terminate() {
         currencies.values().forEach(currency -> {
             currency.updateExecutors.forEach(ex -> {
+                ex.shutdown();
                 try {
-                    if (!ex.awaitTermination(100, TimeUnit.MILLISECONDS)) {
+                    if (!ex.awaitTermination(200, TimeUnit.MILLISECONDS)) {
                         ex.shutdownNow();
                     }
                 } catch (InterruptedException e1) {
