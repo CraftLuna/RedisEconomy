@@ -43,8 +43,15 @@ public class ShopGuiEcoProvider extends EconomyProvider {
 
     private final class RedisShopCurrency extends net.brcdev.shopgui.economy.Currency {
 
+        /**
+         * RedisEconomy currency names are case-sensitive, while ShopGUIPlus upper-cases the identifier it is
+         * given ("shard" becomes "SHARD"), so {@link #getIdentifier()} cannot be used to find the currency again.
+         */
+        private final String currencyName;
+
         private RedisShopCurrency(Currency currency) {
             super(currency.getCurrencyName(), currency.getCurrencyName(), "", "", "", "");
+            this.currencyName = currency.getCurrencyName();
         }
 
         /**
@@ -52,7 +59,7 @@ public class ShopGuiEcoProvider extends EconomyProvider {
          * ones down, so a cached reference would silently stop saving balances after a reload.
          */
         private Currency currency() {
-            return currenciesManager.getCurrencyByName(getIdentifier());
+            return currenciesManager.getCurrencyByName(currencyName);
         }
 
         @Override
